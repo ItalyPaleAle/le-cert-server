@@ -16,8 +16,8 @@ import (
 // MythicbeastsConfig holds configuration for the "mythicbeasts" DNS provider (MythicBeasts)
 // See https://www.mythic-beasts.com/
 type MythicbeastsConfig struct {
-	Password           string // MYTHICBEASTS_PASSWORD: Password
-	Username           string // MYTHICBEASTS_USERNAME: User name
+	ClientID           string // MYTHICBEASTS_CLIENT_ID: Client ID/Username
+	ClientSecret       string // MYTHICBEASTS_CLIENT_SECRET: Client secret/Password
 	APIEndpoint        string // MYTHICBEASTS_API_ENDPOINT: The endpoint for the API (must implement v2)
 	AuthAPIEndpoint    string // MYTHICBEASTS_AUTH_API_ENDPOINT: The endpoint for Mythic Beasts' Authentication
 	PollingInterval    string // MYTHICBEASTS_POLLING_INTERVAL: Time between DNS propagation check in seconds (Default: 2)
@@ -32,11 +32,11 @@ func (c *MythicbeastsConfig) newProvider() (challenge.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	if c.Password != "" {
-		cfg.Password = c.Password
+	if c.ClientID != "" {
+		cfg.ClientID = c.ClientID
 	}
-	if c.Username != "" {
-		cfg.UserName = c.Username
+	if c.ClientSecret != "" {
+		cfg.ClientSecret = c.ClientSecret
 	}
 	if c.APIEndpoint != "" {
 		v, err := url.Parse(c.APIEndpoint)
@@ -94,10 +94,10 @@ func (c *MythicbeastsConfig) UnmarshalYAML(value *yaml.Node) error {
 			return err
 		}
 		switch key {
-		case "password", "MYTHICBEASTS_PASSWORD":
-			c.Password = val
-		case "username", "MYTHICBEASTS_USERNAME":
-			c.Username = val
+		case "clientID", "MYTHICBEASTS_CLIENT_ID":
+			c.ClientID = val
+		case "clientSecret", "MYTHICBEASTS_CLIENT_SECRET":
+			c.ClientSecret = val
 		case "apiEndpoint", "MYTHICBEASTS_API_ENDPOINT":
 			c.APIEndpoint = val
 		case "authAPIEndpoint", "MYTHICBEASTS_AUTH_API_ENDPOINT":

@@ -13,10 +13,10 @@ See the [lego documentation](https://go-acme.github.io/lego/dns/mythicbeasts/) f
 letsEncrypt:
   dnsProvider: "mythicbeasts"
   dnsCredentials:
-    # MYTHICBEASTS_PASSWORD: Password
-    password: ""
-    # MYTHICBEASTS_USERNAME: User name
-    username: ""
+    # MYTHICBEASTS_CLIENT_ID: Client ID/Username
+    clientID: ""
+    # MYTHICBEASTS_CLIENT_SECRET: Client secret/Password
+    clientSecret: ""
     # MYTHICBEASTS_API_ENDPOINT: The endpoint for the API (must implement v2)
     apiEndpoint: ""
     # MYTHICBEASTS_AUTH_API_ENDPOINT: The endpoint for Mythic Beasts' Authentication

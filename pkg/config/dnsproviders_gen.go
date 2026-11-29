@@ -76,6 +76,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &CloudruConfig{}, true
 	case "com35":
 		return &Com35Config{}, true
+	case "comlaude":
+		return &ComlaudeConfig{}, true
 	case "connbyte":
 		return &ConnbyteConfig{}, true
 	case "conoha":
@@ -130,8 +132,12 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &DnsupdateConfig{}, true
 	case "dode":
 		return &DodeConfig{}, true
+	case "domainchief":
+		return &DomainchiefConfig{}, true
 	case "domeneshop":
 		return &DomeneshopConfig{}, true
+	case "dondominio":
+		return &DondominioConfig{}, true
 	case "dreamhost":
 		return &DreamhostConfig{}, true
 	case "duckdns":
@@ -146,6 +152,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &DynuConfig{}, true
 	case "easydns":
 		return &EasydnsConfig{}, true
+	case "edgecdnx":
+		return &EdgecdnxConfig{}, true
 	case "edgecenter":
 		return &EdgecenterConfig{}, true
 	case "edgedns":
@@ -196,6 +204,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &Godaddyv3Config{}, true
 	case "gravity":
 		return &GravityConfig{}, true
+	case "gyro":
+		return &GyroConfig{}, true
 	case "hetzner":
 		return &HetznerConfig{}, true
 	case "hostingde":
@@ -290,6 +300,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &NamecheapConfig{}, true
 	case "namedotcom":
 		return &NamedotcomConfig{}, true
+	case "nameocean":
+		return &NameoceanConfig{}, true
 	case "namesilo":
 		return &NamesiloConfig{}, true
 	case "namesurfer":
@@ -388,6 +400,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &ServercowConfig{}, true
 	case "shellrent":
 		return &ShellrentConfig{}, true
+	case "shellrentv3":
+		return &Shellrentv3Config{}, true
 	case "simply":
 		return &SimplyConfig{}, true
 	case "sonic":
@@ -408,6 +422,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &TimewebcloudConfig{}, true
 	case "todaynic":
 		return &TodaynicConfig{}, true
+	case "totaluptime":
+		return &TotaluptimeConfig{}, true
 	case "transip":
 		return &TransipConfig{}, true
 	case "ucloud":

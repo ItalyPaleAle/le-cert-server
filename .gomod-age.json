@@ -9,7 +9,11 @@
   "allow": [
     {
       "module": "modernc.org/sqlite",
-      "version": "v1.61.1"
+      "version": "v1.63.0"
+    },
+    {
+      "module": "github.com/go-acme/lego/v5",
+      "version": "v5.8.1"
     }
   ]
 }

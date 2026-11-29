@@ -12,7 +12,7 @@ import (
 	yaml "sigs.k8s.io/yaml/goyaml.v3"
 )
 
-// ShellrentConfig holds configuration for the "shellrent" DNS provider (Shellrent)
+// ShellrentConfig holds configuration for the "shellrent" DNS provider (Shellrent (DEPRECATED))
 // See https://www.shellrent.com/
 type ShellrentConfig struct {
 	Token              string // SHELLRENT_TOKEN: Token

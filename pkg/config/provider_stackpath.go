@@ -12,7 +12,7 @@ import (
 	yaml "sigs.k8s.io/yaml/goyaml.v3"
 )
 
-// StackpathConfig holds configuration for the "stackpath" DNS provider (Stackpath (Deprecated))
+// StackpathConfig holds configuration for the "stackpath" DNS provider (Stackpath (DEPRECATED))
 // See https://en.wikipedia.org/wiki/StackPath
 type StackpathConfig struct {
 	ClientID           string // STACKPATH_CLIENT_ID: Client ID
