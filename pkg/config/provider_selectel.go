@@ -12,7 +12,7 @@ import (
 	yaml "sigs.k8s.io/yaml/goyaml.v3"
 )
 
-// SelectelConfig holds configuration for the "selectel" DNS provider (Selectel)
+// SelectelConfig holds configuration for the "selectel" DNS provider (Selectel (DEPRECATED))
 // See https://kb.selectel.com/
 type SelectelConfig struct {
 	APIToken           string // SELECTEL_API_TOKEN: API token

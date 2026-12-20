@@ -861,9 +861,11 @@ func TestNewJWTAuthenticator_FetchesMLDSAKeys(t *testing.T) {
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
+	discoveryJSON, err := json.Marshal(OIDCDiscovery{Issuer: srv.URL, JWKSURI: srv.URL + "/jwks"})
+	require.NoError(t, err)
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(OIDCDiscovery{Issuer: srv.URL, JWKSURI: srv.URL + "/jwks"})
+		_, _ = w.Write(discoveryJSON)
 	})
 	mux.HandleFunc("GET /jwks", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

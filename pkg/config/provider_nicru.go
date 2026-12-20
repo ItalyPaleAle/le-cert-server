@@ -12,7 +12,7 @@ import (
 	yaml "sigs.k8s.io/yaml/goyaml.v3"
 )
 
-// NicruConfig holds configuration for the "nicru" DNS provider (RU CENTER)
+// NicruConfig holds configuration for the "nicru" DNS provider (RU Center)
 // See https://nic.ru/
 type NicruConfig struct {
 	Password           string // NICRU_PASSWORD: Password for an account in RU CENTER

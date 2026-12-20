@@ -13,7 +13,7 @@ import (
 	yaml "sigs.k8s.io/yaml/goyaml.v3"
 )
 
-// Selfhostdev2Config holds configuration for the "selfhostdev2" DNS provider (SelfHost.(de|eu))
+// Selfhostdev2Config holds configuration for the "selfhostdev2" DNS provider (SelfHost.(de|eu) v2)
 // See https://www.selfhost.de
 type Selfhostdev2Config struct {
 	APIKeys            string // SELFHOSTDEV2_API_KEYS: API keys mapping with domains (ex: example.com:xx.yy,example.org:ww.zz). (comma-separated list of key:value pairs)

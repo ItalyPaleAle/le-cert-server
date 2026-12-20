@@ -127,6 +127,58 @@ func TestCollectFieldEnv_FirstAssignmentWins(t *testing.T) {
 	}
 }
 
+func TestCollectFieldEnvWithMethods(t *testing.T) {
+	src := `package p
+type envNames struct{ host, key string }
+func (e *envNames) Host() string { return EnvAPIURL + "_" }
+func (e *envNames) Key() string { return EnvAPIKey }
+func (e *envNames) Clash() string { return EnvAPIURL }
+func (e *other) Clash() string { return EnvAPIKey }
+func NewDNSProvider() {
+	values, _ := env.Get(v.Host(), v.Key())
+	hostURL, _ := url.Parse(values[v.Host()])
+	config.Host = hostURL
+	config.APIKey = values[v.Key()]
+}`
+	file, err := parser.ParseFile(token.NewFileSet(), "src.go", src, 0)
+	if err != nil {
+		t.Fatalf("failed to parse test source: %v", err)
+	}
+
+	consts := map[string]string{"EnvAPIKey": "PDNS_API_KEY", "EnvAPIURL": "PDNS_API_URL"}
+	methodEnv := collectMethodEnv([]*ast.File{file}, consts)
+	if methodEnv["Host"] != "PDNS_API_URL" || methodEnv["Key"] != "PDNS_API_KEY" {
+		t.Fatalf("collectMethodEnv returned unexpected map: %v", methodEnv)
+	}
+	_, hasClash := methodEnv["Clash"]
+	if hasClash {
+		t.Fatalf("expected ambiguous method Clash to be omitted, got %v", methodEnv)
+	}
+
+	var fn *ast.FuncDecl
+	for _, decl := range file.Decls {
+		fd, ok := decl.(*ast.FuncDecl)
+		if ok && fd.Name.Name == "NewDNSProvider" {
+			fn = fd
+			break
+		}
+	}
+	if fn == nil {
+		t.Fatal("NewDNSProvider not found")
+	}
+
+	configFields := map[string]string{"Host": "*url.URL", "APIKey": "string"}
+	got := make(map[string]string)
+	collectFieldEnvWithMethods(fn, consts, methodEnv, configFields, got)
+
+	if got["Host"] != "PDNS_API_URL" {
+		t.Errorf("got Host=%q, want PDNS_API_URL", got["Host"])
+	}
+	if got["APIKey"] != "PDNS_API_KEY" {
+		t.Errorf("got APIKey=%q, want PDNS_API_KEY", got["APIKey"])
+	}
+}
+
 func TestValidateUnsupportedProviders(t *testing.T) {
 	providers := []provider{{Code: "cloudflare"}, {Code: "plesk"}}
 

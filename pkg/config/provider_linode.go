@@ -12,7 +12,7 @@ import (
 	yaml "sigs.k8s.io/yaml/goyaml.v3"
 )
 
-// LinodeConfig holds configuration for the "linode" DNS provider (Linode (v4))
+// LinodeConfig holds configuration for the "linode" DNS provider (Linode v4)
 // See https://www.linode.com/
 type LinodeConfig struct {
 	Token              string // LINODE_TOKEN: API token

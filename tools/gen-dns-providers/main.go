@@ -1048,6 +1048,8 @@ func analyzeLego(dir string, legoDir string) (legoAnalysis, error) {
 	// Resolve string-valued constants (env var names use the EnvXxx naming convention)
 	consts := resolveStringConsts(files)
 	imports := collectImports(files)
+	// Resolve zero-arg string methods that return an env var constant (such as pdns's envNames.Host)
+	methodEnv := collectMethodEnv(files, consts)
 
 	// Collect the Config struct fields
 	// The Config type may be an alias into an internal package
@@ -1103,9 +1105,9 @@ func analyzeLego(dir string, legoDir string) (legoAnalysis, error) {
 				if fd.Type.Results != nil && fd.Type.Results.NumFields() > 1 {
 					a.defaultConfigReturnsErr = true
 				}
-				collectFieldEnv(fd, consts, a.configFields, a.fieldEnv)
+				collectFieldEnvWithMethods(fd, consts, methodEnv, a.configFields, a.fieldEnv)
 			case "NewDNSProvider":
-				collectFieldEnv(fd, consts, a.configFields, a.fieldEnv)
+				collectFieldEnvWithMethods(fd, consts, methodEnv, a.configFields, a.fieldEnv)
 			}
 		}
 	}
@@ -1272,9 +1274,14 @@ func exprTypeString(expr ast.Expr) string {
 
 // collectFieldEnv inspects a constructor for assignments of a Config field from an env constant
 func collectFieldEnv(d *ast.FuncDecl, consts map[string]string, configFields map[string]string, out map[string]string) {
+	collectFieldEnvWithMethods(d, consts, nil, configFields, out)
+}
+
+// collectFieldEnvWithMethods inspects a constructor for assignments of a Config field from an env constant or getter method
+func collectFieldEnvWithMethods(d *ast.FuncDecl, consts map[string]string, methodEnv map[string]string, configFields map[string]string, out map[string]string) {
 	// lego often reads an env var into a local variable first, then assigns that local onto the Config field
 	// Resolving the locals up front keeps the link between the field and its env var
-	locals := collectLocalEnv(d, consts)
+	locals := collectLocalEnv(d, consts, methodEnv)
 
 	record := func(field string, valueExpr ast.Expr) {
 		_, ok := configFields[field]
@@ -1286,6 +1293,9 @@ func collectFieldEnv(d *ast.FuncDecl, consts map[string]string, configFields map
 			return
 		}
 		env := firstEnvConst(valueExpr, consts)
+		if env == "" {
+			env = firstEnvMethod(valueExpr, methodEnv)
+		}
 		if env == "" {
 			env = firstLocalEnv(valueExpr, locals)
 		}
@@ -1314,9 +1324,52 @@ func collectFieldEnv(d *ast.FuncDecl, consts map[string]string, configFields map
 	})
 }
 
+// collectMethodEnv maps zero-argument string methods whose body references an env var constant
+// Names that resolve to more than one distinct env var are omitted to avoid ambiguous matches
+func collectMethodEnv(files []*ast.File, consts map[string]string) map[string]string {
+	out := make(map[string]string)
+	ambiguous := make(map[string]bool)
+
+	for _, f := range files {
+		for _, decl := range f.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok || fd.Recv == nil || fd.Body == nil {
+				continue
+			}
+			if fd.Type.Params != nil && fd.Type.Params.NumFields() > 0 {
+				continue
+			}
+			if fd.Type.Results == nil || fd.Type.Results.NumFields() != 1 {
+				continue
+			}
+			retIdent, ok := fd.Type.Results.List[0].Type.(*ast.Ident)
+			if !ok || retIdent.Name != "string" {
+				continue
+			}
+			env := firstEnvConst(fd.Body, consts)
+			if env == "" {
+				continue
+			}
+			name := fd.Name.Name
+			if ambiguous[name] {
+				continue
+			}
+			existing, seen := out[name]
+			if seen && existing != env {
+				delete(out, name)
+				ambiguous[name] = true
+				continue
+			}
+			out[name] = env
+		}
+	}
+
+	return out
+}
+
 // collectLocalEnv maps each local variable in a constructor to the env var it is assigned from
 // Only single-name assignments are considered, so a variable holding an error or an unrelated value is never recorded
-func collectLocalEnv(d *ast.FuncDecl, consts map[string]string) map[string]string {
+func collectLocalEnv(d *ast.FuncDecl, consts map[string]string, methodEnv map[string]string) map[string]string {
 	locals := make(map[string]string)
 
 	ast.Inspect(d.Body, func(n ast.Node) bool {
@@ -1334,6 +1387,9 @@ func collectLocalEnv(d *ast.FuncDecl, consts map[string]string) map[string]strin
 				continue
 			}
 			env := firstEnvConst(assign.Rhs[i], consts)
+			if env == "" {
+				env = firstEnvMethod(assign.Rhs[i], methodEnv)
+			}
 			if env != "" {
 				locals[id.Name] = env
 			}
@@ -1342,6 +1398,34 @@ func collectLocalEnv(d *ast.FuncDecl, consts map[string]string) map[string]strin
 	})
 
 	return locals
+}
+
+// firstEnvMethod returns the env var behind the first zero-argument getter method call in an expression
+func firstEnvMethod(expr ast.Expr, methodEnv map[string]string) string {
+	if len(methodEnv) == 0 {
+		return ""
+	}
+	found := ""
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if found != "" {
+			return false
+		}
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) != 0 {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		env, ok := methodEnv[sel.Sel.Name]
+		if ok {
+			found = env
+			return false
+		}
+		return true
+	})
+	return found
 }
 
 // firstLocalEnv returns the env var behind the first known local variable referenced in an expression
@@ -1365,10 +1449,10 @@ func firstLocalEnv(expr ast.Expr, locals map[string]string) string {
 	return found
 }
 
-// firstEnvConst returns the value of the first EnvXxx constant referenced in an expression
-func firstEnvConst(expr ast.Expr, consts map[string]string) string {
+// firstEnvConst returns the value of the first EnvXxx constant referenced in a node
+func firstEnvConst(node ast.Node, consts map[string]string) string {
 	found := ""
-	ast.Inspect(expr, func(n ast.Node) bool {
+	ast.Inspect(node, func(n ast.Node) bool {
 		if found != "" {
 			return false
 		}

@@ -15,7 +15,7 @@ import (
 // DreamhostConfig holds configuration for the "dreamhost" DNS provider (DreamHost)
 // See https://www.dreamhost.com
 type DreamhostConfig struct {
-	APIKey             string // DREAMHOST_API_KEY: The API key
+	APIKey             string // DREAMHOST_API_KEY: API key
 	PollingInterval    string // DREAMHOST_POLLING_INTERVAL: Time between DNS propagation check in seconds (Default: 60)
 	PropagationTimeout string // DREAMHOST_PROPAGATION_TIMEOUT: Maximum waiting time for DNS propagation in seconds (Default: 3600)
 }

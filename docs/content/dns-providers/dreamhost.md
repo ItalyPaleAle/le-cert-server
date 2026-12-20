@@ -13,7 +13,7 @@ See the [lego documentation](https://go-acme.github.io/lego/dns/dreamhost/) for 
 letsEncrypt:
   dnsProvider: "dreamhost"
   dnsCredentials:
-    # DREAMHOST_API_KEY: The API key
+    # DREAMHOST_API_KEY: API key
     apiKey: ""
     # DREAMHOST_POLLING_INTERVAL: Time between DNS propagation check in seconds (Default: 60)
     pollingInterval: ""

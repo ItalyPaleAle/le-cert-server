@@ -12,7 +12,7 @@ import (
 	yaml "sigs.k8s.io/yaml/goyaml.v3"
 )
 
-// CloudruConfig holds configuration for the "cloudru" DNS provider (Cloud.ru)
+// CloudruConfig holds configuration for the "cloudru" DNS provider (Cloud.ru (DEPRECATED))
 // See https://cloud.ru
 type CloudruConfig struct {
 	KeyID              string // CLOUDRU_KEY_ID: Key ID (login)

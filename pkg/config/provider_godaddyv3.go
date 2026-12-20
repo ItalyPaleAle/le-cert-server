@@ -12,7 +12,7 @@ import (
 	yaml "sigs.k8s.io/yaml/goyaml.v3"
 )
 
-// Godaddyv3Config holds configuration for the "godaddyv3" DNS provider (Go Daddy (v3))
+// Godaddyv3Config holds configuration for the "godaddyv3" DNS provider (Go Daddy v3)
 // See https://godaddy.com
 type Godaddyv3Config struct {
 	PersonalAccessToken string // GODADDYV3_PERSONAL_ACCESS_TOKEN: Personal Access Token (PAT)

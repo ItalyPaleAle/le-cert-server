@@ -74,6 +74,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &CloudpressConfig{}, true
 	case "cloudru":
 		return &CloudruConfig{}, true
+	case "cloudruevolution":
+		return &CloudruevolutionConfig{}, true
 	case "com35":
 		return &Com35Config{}, true
 	case "comlaude":
@@ -86,6 +88,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &Conohav3Config{}, true
 	case "constellix":
 		return &ConstellixConfig{}, true
+	case "contabo":
+		return &ContaboConfig{}, true
 	case "corenetworks":
 		return &CorenetworksConfig{}, true
 	case "cpanel":
@@ -134,6 +138,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &DodeConfig{}, true
 	case "domainchief":
 		return &DomainchiefConfig{}, true
+	case "domainmr":
+		return &DomainmrConfig{}, true
 	case "domeneshop":
 		return &DomeneshopConfig{}, true
 	case "dondominio":
@@ -192,6 +198,10 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &GcoreConfig{}, true
 	case "gehirn":
 		return &GehirnConfig{}, true
+	case "ghostingcz":
+		return &GhostingczConfig{}, true
+	case "ghostingrs":
+		return &GhostingrsConfig{}, true
 	case "gigahostno":
 		return &GigahostnoConfig{}, true
 	case "glesys":
@@ -288,6 +298,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &MijnhostConfig{}, true
 	case "mittwald":
 		return &MittwaldConfig{}, true
+	case "muumuu":
+		return &MuumuuConfig{}, true
 	case "myaddr":
 		return &MyaddrConfig{}, true
 	case "mydnsjp":
@@ -306,6 +318,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &NamesiloConfig{}, true
 	case "namesurfer":
 		return &NamesurferConfig{}, true
+	case "nanelo":
+		return &NaneloConfig{}, true
 	case "nearlyfreespeech":
 		return &NearlyfreespeechConfig{}, true
 	case "nederhost":
@@ -332,10 +346,14 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &NifcloudConfig{}, true
 	case "njalla":
 		return &NjallaConfig{}, true
+	case "noderings":
+		return &NoderingsConfig{}, true
 	case "nodion":
 		return &NodionConfig{}, true
 	case "nordname":
 		return &NordnameConfig{}, true
+	case "norisnetwork":
+		return &NorisnetworkConfig{}, true
 	case "ns1":
 		return &Ns1Config{}, true
 	case "octenium":
@@ -376,8 +394,12 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &RcodezeroConfig{}, true
 	case "regfish":
 		return &RegfishConfig{}, true
+	case "regnames":
+		return &RegnamesConfig{}, true
 	case "regru":
 		return &RegruConfig{}, true
+	case "regtons":
+		return &RegtonsConfig{}, true
 	case "rimuhosting":
 		return &RimuhostingConfig{}, true
 	case "route53":
@@ -404,12 +426,18 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &Shellrentv3Config{}, true
 	case "simply":
 		return &SimplyConfig{}, true
+	case "siteeu":
+		return &SiteeuConfig{}, true
 	case "sonic":
 		return &SonicConfig{}, true
 	case "spaceship":
 		return &SpaceshipConfig{}, true
 	case "stackpath":
 		return &StackpathConfig{}, true
+	case "stationcz":
+		return &StationczConfig{}, true
+	case "subreg":
+		return &SubregConfig{}, true
 	case "syse":
 		return &SyseConfig{}, true
 	case "technitium":
@@ -420,6 +448,8 @@ func newDNSProviderConfig(code string) (dnsProviderConfig, bool) {
 		return &TencentcloudConfig{}, true
 	case "timewebcloud":
 		return &TimewebcloudConfig{}, true
+	case "tldsafrica":
+		return &TldsafricaConfig{}, true
 	case "todaynic":
 		return &TodaynicConfig{}, true
 	case "totaluptime":
