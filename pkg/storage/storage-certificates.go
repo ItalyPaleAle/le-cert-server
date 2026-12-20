@@ -100,9 +100,33 @@ func (s *Storage) GetExpiringCertificates(ctx context.Context, days int) ([]*Cer
 	if err != nil {
 		return nil, fmt.Errorf("failed to query expiring certificates: %w", err)
 	}
+
+	return scanCertificates(rows)
+}
+
+// ListCertificates retrieves all stored certificates, ordered by domain
+func (s *Storage) ListCertificates(ctx context.Context) ([]*Certificate, error) {
+	const query = `
+	SELECT id, data
+	FROM certificates
+	ORDER BY domain
+	`
+
+	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	rows, err := s.db.QueryContext(queryCtx, query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query certificates: %w", err)
+	}
+
+	return scanCertificates(rows)
+}
+
+// scanCertificates reads all certificates from the result of a query that selects id and data, and closes the rows
+func scanCertificates(rows *sql.Rows) (certs []*Certificate, err error) {
 	defer rows.Close() //nolint:errcheck
 
-	var certs []*Certificate
 	for rows.Next() {
 		var id int64
 		var jsonData []byte

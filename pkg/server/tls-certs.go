@@ -1,17 +1,20 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/italypaleale/go-kit/fsnotify"
 	kitutils "github.com/italypaleale/go-kit/utils"
 
 	"github.com/italypaleale/le-cert-server/pkg/config"
+	"github.com/italypaleale/le-cert-server/pkg/storage"
 )
 
 const (
@@ -50,13 +53,111 @@ func (s *Server) loadTLSConfig(ctx context.Context) (tlsConfig *tls.Config, watc
 		return nil, nil, fmt.Errorf("failed to obtain server certificate from Let's Encrypt: %w", err)
 	}
 
+	provider, err := newStoredCertProvider(s.storage, cert)
+	if err != nil {
+		return nil, nil, err
+	}
+	tlsConfig.GetCertificate = provider.GetCertificateFn()
+
+	return tlsConfig, provider.Watch, nil
+}
+
+// How often the server checks the database for a new copy of its own Let's Encrypt certificate
+const storedCertReloadInterval = time.Minute
+
+// storedCertProvider serves the server's own Let's Encrypt certificate, and reloads it from the database when the stored copy changes
+// This picks up certificates renewed by the scheduler and reissued by the `rekey` command, which can run in a separate process
+type storedCertProvider struct {
+	store  *storage.Storage
+	domain string
+
+	lock    sync.RWMutex
+	tlsCert *tls.Certificate
+	// PEM-encoded certificate that tlsCert was built from
+	certPEM []byte
+}
+
+// newStoredCertProvider creates a storedCertProvider that initially serves the given certificate
+func newStoredCertProvider(store *storage.Storage, cert *storage.Certificate) (*storedCertProvider, error) {
 	tlsCert, err := cert.GetTLSCertificate()
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to obtain tls.Certificate object from the certificate resource: %w", err)
+		return nil, fmt.Errorf("failed to obtain tls.Certificate object from the certificate resource: %w", err)
 	}
-	tlsConfig.Certificates = []tls.Certificate{tlsCert}
 
-	return tlsConfig, nil, nil
+	return &storedCertProvider{
+		store:   store,
+		domain:  cert.Domain,
+		tlsCert: &tlsCert,
+		certPEM: cert.Certificate,
+	}, nil
+}
+
+// GetCertificateFn returns a function that can be used as the GetCertificate property in a tls.Config object
+func (p *storedCertProvider) GetCertificateFn() func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	return func(clientHello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		p.lock.RLock()
+		defer p.lock.RUnlock()
+
+		return p.tlsCert, nil
+	}
+}
+
+// Reload loads the stored certificate, and starts serving it if it differs from the one being served
+// It returns true if the served certificate changed
+func (p *storedCertProvider) Reload(ctx context.Context) (bool, error) {
+	cert, err := p.store.GetCertificate(ctx, p.domain)
+	if err != nil {
+		return false, fmt.Errorf("failed to load certificate from the database: %w", err)
+	}
+
+	p.lock.RLock()
+	unchanged := cert == nil || bytes.Equal(cert.Certificate, p.certPEM)
+	p.lock.RUnlock()
+	if unchanged {
+		// Keep serving the current certificate
+		return false, nil
+	}
+
+	tlsCert, err := cert.GetTLSCertificate()
+	if err != nil {
+		return false, fmt.Errorf("failed to parse the stored certificate: %w", err)
+	}
+
+	p.lock.Lock()
+	p.tlsCert = &tlsCert
+	p.certPEM = cert.Certificate
+	p.lock.Unlock()
+
+	return true, nil
+}
+
+// Watch starts checking (in background) for a new copy of the certificate in the database, and starts serving it when it changes
+func (p *storedCertProvider) Watch(ctx context.Context) error {
+	go func() {
+		ticker := time.NewTicker(storedCertReloadInterval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ticker.C:
+				changed, err := p.Reload(ctx)
+				if err != nil {
+					// Log errors only, and keep serving the current certificate
+					slog.ErrorContext(ctx, "Failed to reload the server's TLS certificate", slog.String("domain", p.domain), slog.Any("error", err))
+					continue
+				}
+				if changed {
+					slog.InfoContext(ctx, "Reloaded the server's TLS certificate from the database", slog.String("domain", p.domain))
+				}
+
+			case <-ctx.Done():
+				// Stop on context cancellation
+				return
+			}
+		}
+	}()
+
+	return nil
 }
 
 func loadStaticTLSCerts(tlsConfig *tls.Config) (ok bool, watchFn tlsCertWatchFn, err error) {
@@ -134,12 +235,14 @@ func newTLSCertProvider(path string) (*tlsCertProvider, error) {
 
 	// Check if the certificate and key exist
 	cert := filepath.Join(path, tlsCertFile)
-	if exists, _ = kitutils.FileExists(cert); !exists {
+	exists, _ = kitutils.FileExists(cert)
+	if !exists {
 		//nolint:nilnil
 		return nil, nil
 	}
 	key := filepath.Join(path, tlsKeyFile)
-	if exists, _ = kitutils.FileExists(key); !exists {
+	exists, _ = kitutils.FileExists(key)
+	if !exists {
 		//nolint:nilnil
 		return nil, nil
 	}
@@ -201,7 +304,7 @@ func (p *tlsCertProvider) Watch(ctx context.Context) error {
 			select {
 			case <-watcher:
 				// Reload
-				slog.InfoContext(ctx, "Found changes in folder containing TLS certificates; will reload certificates")
+				slog.InfoContext(ctx, "Found changes in folder containing TLS certificates - will reload certificates")
 				reloadErr = p.Reload()
 				if reloadErr != nil {
 					// Log errors only

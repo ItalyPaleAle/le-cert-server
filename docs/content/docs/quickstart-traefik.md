@@ -66,19 +66,14 @@ DOMAIN="myapp.example.com"
 API_KEY="your-secure-random-key-here"
 CERT_SERVER="https://cert-server.internal:8443"
 
-# Fetch certificate from le-cert-server
-curl -X POST "${CERT_SERVER}/api/certificate" \
+# Fetch the certificate and its private key from le-cert-server
+RESPONSE=$(curl -fsS -X POST "${CERT_SERVER}/api/certificate" \
   -H "Authorization: APIKey ${API_KEY}" \
   -H "Content-Type: application/json" \
-  -d "{\"domain\": \"${DOMAIN}\"}" | \
-  jq -r '.certificate' > /etc/traefik/certs/${DOMAIN}.crt
+  -d "{\"domain\": \"${DOMAIN}\"}") || exit 1
 
-# Fetch private key
-curl -X POST "${CERT_SERVER}/api/certificate" \
-  -H "Authorization: APIKey ${API_KEY}" \
-  -H "Content-Type: application/json" \
-  -d "{\"domain\": \"${DOMAIN}\"}" | \
-  jq -r '.private_key' > /etc/traefik/certs/${DOMAIN}.key
+echo "${RESPONSE}" | jq -r '.certificate' > /etc/traefik/certs/${DOMAIN}.crt
+echo "${RESPONSE}" | jq -r '.privateKey' > /etc/traefik/certs/${DOMAIN}.key
 
 # Reload Traefik to use new certificate
 docker kill -s HUP traefik

@@ -111,11 +111,16 @@ func (s *Server) handleRenewCertificate(w http.ResponseWriter, r *http.Request) 
 
 	// Renew certificate
 	cert, err := s.manager.RenewCertificate(r.Context(), req.Domain)
-	if errors.Is(err, certmanager.ErrRenewTooSoon) {
+	switch {
+	case errors.Is(err, certmanager.ErrRenewTooSoon):
 		slog.WarnContext(r.Context(), "Refusing to renew certificate that is not yet due for renewal", "error", err)
 		errRenewTooSoon.WriteResponse(w, r)
 		return
-	} else if err != nil {
+	case errors.Is(err, certmanager.ErrCertificateNotFound):
+		slog.WarnContext(r.Context(), "Refusing to renew a certificate that is not stored", "error", err)
+		errCertNotFound.WriteResponse(w, r)
+		return
+	case err != nil:
 		slog.ErrorContext(r.Context(), "Failed to renew certificate", "error", err)
 		errInternal.WriteResponse(w, r)
 		return

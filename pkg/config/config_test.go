@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"github.com/go-acme/lego/v5/certcrypto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -80,6 +81,44 @@ func TestValidate_LowercasesListenerAndMethod(t *testing.T) {
 	assert.Equal(t, "psk", c.Auth.Method)
 }
 
+func TestValidate_KeyTypeDefaultsToP384(t *testing.T) {
+	c := validConfig()
+
+	err := c.Validate(testLogger())
+
+	require.NoError(t, err)
+	assert.Equal(t, "ec384", c.LetsEncrypt.KeyType)
+	assert.Equal(t, certcrypto.EC384, c.GetCertificateKeyType())
+}
+
+func TestValidate_RSA3072KeyType(t *testing.T) {
+	c := validConfig()
+	c.LetsEncrypt.KeyType = "RSA3072"
+
+	err := c.Validate(testLogger())
+
+	require.NoError(t, err)
+	assert.Equal(t, "rsa3072", c.LetsEncrypt.KeyType)
+	assert.Equal(t, certcrypto.RSA3072, c.GetCertificateKeyType())
+}
+
+func TestValidate_RSA2048KeyType(t *testing.T) {
+	c := validConfig()
+	c.LetsEncrypt.KeyType = "rsa2048"
+
+	err := c.Validate(testLogger())
+
+	require.NoError(t, err)
+	assert.Equal(t, "rsa2048", c.LetsEncrypt.KeyType)
+	assert.Equal(t, certcrypto.RSA2048, c.GetCertificateKeyType())
+}
+
+func TestGetDefaultConfig_KeyType(t *testing.T) {
+	c := GetDefaultConfig()
+
+	assert.Equal(t, certcrypto.EC384, c.GetCertificateKeyType())
+}
+
 func TestValidate_Errors(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -103,6 +142,11 @@ func TestValidate_Errors(t *testing.T) {
 			c.Server.Listener = "tcp"
 			c.Auth = ConfigAuth{Method: "tsnet"}
 		}},
+		// P-256 is the key type being migrated away from, so it cannot be configured
+		{"p256 key type", func(c *Config) { c.LetsEncrypt.KeyType = "ec256" }},
+		// Let's Encrypt does not issue ML-DSA certificates
+		{"mldsa key type", func(c *Config) { c.LetsEncrypt.KeyType = "mldsa65" }},
+		{"rsa4096 key type", func(c *Config) { c.LetsEncrypt.KeyType = "rsa4096" }},
 	}
 
 	for _, tc := range tests {

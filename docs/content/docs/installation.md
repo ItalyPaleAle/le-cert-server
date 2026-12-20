@@ -20,7 +20,7 @@ Download the latest release for your platform from [GitHub Releases](https://git
 # Example for linux/amd64
 wget https://github.com/ItalyPaleAle/le-cert-server/releases/latest/download/le-cert-server-linux-amd64
 chmod +x le-cert-server-linux-amd64
-sudo mv le-cert-server-linux-amd64 /usr/local/bin/cert-server
+sudo mv le-cert-server-linux-amd64 /usr/local/bin/le-cert-server
 ```
 
 ## Building from Source
@@ -51,7 +51,7 @@ That's it! The certificate and private key are returned in JSON format, ready to
 
 ### Systemd Service
 
-Create `/etc/systemd/system/le-cert-server.service`:
+Create `/etc/systemd/system/le-cert-server.service`. It reads the configuration file from `/etc/le-cert-server/config.yaml`, and keeps the database in `/var/lib/le-cert-server` if `database.path` is relative (the default value):
 
 ```ini
 [Unit]
@@ -62,8 +62,10 @@ After=network.target
 Type=simple
 User=le-cert-server
 Group=le-cert-server
-WorkingDirectory=/usr/local/bin/le-cert-server
-ExecStart=/usr/local/bin/le-cert-server -config /etc/cert-server/config.yaml
+StateDirectory=le-cert-server
+WorkingDirectory=/var/lib/le-cert-server
+Environment=LECERTSERVER_CONFIG=/etc/le-cert-server/config.yaml
+ExecStart=/usr/local/bin/le-cert-server
 Restart=on-failure
 RestartSec=5s
 
@@ -108,8 +110,8 @@ services:
     ports:
       - "8443:8443"
     volumes:
-      - ./config.yaml:/etc/cert-server/config.yaml:ro
-      - cert-data:/var/lib/cert-server
+      - ./config.yaml:/etc/le-cert-server/config.yaml:ro
+      - cert-data:/var/lib/le-cert-server
 
 volumes:
   cert-data:

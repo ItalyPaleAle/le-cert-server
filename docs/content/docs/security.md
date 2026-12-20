@@ -23,4 +23,5 @@ le-cert-server is designed with security as a priority:
 - ✅ Regularly backup the SQLite database to preserve certificate cache
 - ✅ Monitor logs for unauthorized access attempts
 - ✅ Rotate API keys periodically
+- ✅ Keep the ACME account key and certificate keys on P-384 (or RSA-3072 where clients need RSA), and replace older keys as described in [Key Types and Rotation](./key-rotation.md)
 - ✅ Use TLS certificates for the server (can be self-signed for internal use)

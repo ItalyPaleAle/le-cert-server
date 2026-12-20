@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/go-acme/lego/v5/certcrypto"
 	"github.com/go-acme/lego/v5/challenge"
 	yaml "sigs.k8s.io/yaml/goyaml.v3"
 )
@@ -144,6 +145,12 @@ type ConfigLetsEncrypt struct {
 	// Certificate renewal threshold in days
 	// +default 30
 	RenewalDays int `yaml:"renewalDays"`
+
+	// Key type for newly generated certificate private keys
+	// Supported values: "ec384" (ECDSA P-384), "rsa3072" (RSA 3072-bit) and "rsa2048" (RSA 2048-bit)
+	// A stored certificate whose key has a different type gets a new key at its next renewal or right away with the `rekey` command
+	// +default "ec384"
+	KeyType string `yaml:"keyType"`
 }
 
 // ConfigDatabase holds database configuration
@@ -222,8 +229,7 @@ type ConfigAuthPSK struct {
 type ConfigAuthTSNet struct{}
 
 // ConfigDev includes options using during development only
-type ConfigDev struct {
-}
+type ConfigDev struct{}
 
 // Internal properties
 type internal struct {
@@ -314,6 +320,12 @@ func (c *Config) Validate(logger *slog.Logger) error {
 		return err
 	}
 
+	// Validate the certificate key type
+	c.LetsEncrypt.KeyType, err = normalizeKeyType(c.LetsEncrypt.KeyType)
+	if err != nil {
+		return fmt.Errorf("configuration option 'letsEncrypt.keyType' is not valid: %w", err)
+	}
+
 	c.Server.Listener = strings.ToLower(c.Server.Listener)
 	switch c.Server.Listener {
 	case "tcp":
@@ -364,6 +376,41 @@ func (c *Config) Validate(logger *slog.Logger) error {
 	}
 
 	return nil
+}
+
+// normalizeKeyType lowercases a configured key type, applies the default, and checks that it is supported
+func normalizeKeyType(val string) (string, error) {
+	// Do not offer P-256 and RSA-4096
+	// Let's Encrypt does not issue ML-DSA certificates at present, so exclude it even though lego and Go support it
+	val = strings.ToLower(strings.TrimSpace(val))
+	switch val {
+	case "":
+		return "ec384", nil
+	case "ec384", "rsa3072", "rsa2048":
+		return val, nil
+	default:
+		return "", fmt.Errorf("unsupported key type '%s'; supported values: '%s', '%s', '%s'", val, "ec384", "rsa3072", "rsa2048")
+	}
+}
+
+// lookupKeyType returns the lego key type for a configured value, falling back to the default for an empty or unknown value
+// Unknown values are rejected by Validate, so the fallback only applies to configurations that were not validated
+func lookupKeyType(val string) certcrypto.KeyType {
+	switch strings.ToLower(strings.TrimSpace(val)) {
+	case "ec384":
+		return certcrypto.EC384
+	case "rsa3072":
+		return certcrypto.RSA3072
+	case "rsa2048":
+		return certcrypto.RSA2048
+	default:
+		return certcrypto.EC384
+	}
+}
+
+// GetCertificateKeyType returns the key type for newly generated certificate private keys
+func (c *Config) GetCertificateKeyType() certcrypto.KeyType {
+	return lookupKeyType(c.LetsEncrypt.KeyType)
 }
 
 func (c *Config) GetTSNetStateDir() string {

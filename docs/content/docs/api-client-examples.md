@@ -36,10 +36,10 @@ curl -X POST https://le-cert-server:8443/api/certificate \
 {
   "domain": "example.com",
   "certificate": "-----BEGIN CERTIFICATE-----\n...",
-  "private_key": "-----BEGIN PRIVATE KEY-----\n...",
-  "issuer_cert": "-----BEGIN CERTIFICATE-----\n...",
-  "not_before": "2025-01-01T00:00:00Z",
-  "not_after": "2025-04-01T00:00:00Z",
+  "privateKey": "-----BEGIN PRIVATE KEY-----\n...",
+  "issuerCert": "-----BEGIN CERTIFICATE-----\n...",
+  "notBefore": "2025-01-01T00:00:00Z",
+  "notAfter": "2025-04-01T00:00:00Z",
   "cached": false
 }
 ```
@@ -73,7 +73,7 @@ type CertRequest struct {
 type CertResponse struct {
     Domain      string `json:"domain"`
     Certificate string `json:"certificate"`
-    PrivateKey  string `json:"private_key"`
+    PrivateKey  string `json:"privateKey"`
 }
 
 func requestCertificate(domain string, serverURL string, apiKey string) (*CertResponse, error) {
@@ -138,19 +138,14 @@ DOMAIN="example.com"
 SERVER_URL="https://le-cert-server:8443"
 API_KEY="your-secure-random-key-here"
 
-# Request and extract certificate
-curl -k -X POST "${SERVER_URL}/api/certificate" \
+# Request the certificate and extract the certificate and the private key
+RESPONSE=$(curl -fsS -k -X POST "${SERVER_URL}/api/certificate" \
   -H "Authorization: APIKey ${API_KEY}" \
   -H "Content-Type: application/json" \
-  -d "{\"domain\": \"${DOMAIN}\"}" \
-  | jq -r '.certificate' > certificate.pem
+  -d "{\"domain\": \"${DOMAIN}\"}") || exit 1
 
-# Request and extract private key
-curl -k -X POST "${SERVER_URL}/api/certificate" \
-  -H "Authorization: APIKey ${API_KEY}" \
-  -H "Content-Type: application/json" \
-  -d "{\"domain\": \"${DOMAIN}\"}" \
-  | jq -r '.private_key' > private_key.pem
+echo "${RESPONSE}" | jq -r '.certificate' > certificate.pem
+echo "${RESPONSE}" | jq -r '.privateKey' > private_key.pem
 
 echo "Certificate saved to certificate.pem"
 echo "Private key saved to private_key.pem"

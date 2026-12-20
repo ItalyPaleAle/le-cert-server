@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"os"
 	"time"
 
 	configkit "github.com/italypaleale/go-kit/config"
@@ -23,6 +25,40 @@ import (
 )
 
 func main() {
+	args := os.Args[1:]
+
+	// Run an admin command if the first argument names one
+	if len(args) > 0 {
+		command, ok := adminCommands[args[0]]
+		if ok {
+			os.Exit(runAdminCommand(args[0], command, args[1:]))
+		}
+	}
+
+	// The server ignores its arguments, so an admin command anywhere else was meant to run and must not start a second server
+	misplaced := misplacedAdminCommand(args)
+	if misplaced != "" {
+		_, _ = fmt.Fprintf(os.Stderr, "The '%s' command must be the first argument, as in 'le-cert-server %s' - set the configuration file with the LECERTSERVER_CONFIG environment variable instead of a flag\n", misplaced, misplaced)
+		os.Exit(2)
+	}
+
+	runServer(len(args) > 0)
+}
+
+// misplacedAdminCommand returns the name of an admin command found in the arguments after the first one, or an empty string if there is none
+func misplacedAdminCommand(args []string) string {
+	for i, arg := range args {
+		_, ok := adminCommands[arg]
+		if ok && i > 0 {
+			return arg
+		}
+	}
+	return ""
+}
+
+// initApp loads and validates the configuration and initializes the logger
+// It exits the process if any of these steps fails
+func initApp() (*config.Config, *slog.Logger, *shutdownManager) {
 	// Init a logger used for initialization only, to report initialization errors
 	initLogger := slog.Default().
 		With(slog.String("app", buildinfo.AppName)).
@@ -40,12 +76,10 @@ func main() {
 			ce.LogFatal(initLogger)
 		} else {
 			slogkit.FatalError(initLogger, "Failed to load configuration", err)
-			return
+			return nil, nil, nil
 		}
 	}
 
-	// List of services to run
-	services := make([]servicerunner.Service, 0, 3)
 	shutdowns := &shutdownManager{
 		fns: make([]servicerunner.Service, 0, 4),
 	}
@@ -60,7 +94,7 @@ func main() {
 	})
 	if err != nil {
 		slogkit.FatalError(initLogger, "Failed to create logger", err)
-		return
+		return nil, nil, nil
 	}
 	slog.SetDefault(log)
 	shutdowns.Add(loggerShutdownFn)
@@ -70,8 +104,22 @@ func main() {
 	if err != nil {
 		shutdowns.Run(log)
 		slogkit.FatalError(log, "Invalid configuration", err)
-		return
+		return nil, nil, nil
 	}
+
+	return cfg, log, shutdowns
+}
+
+// runServer runs le-cert-server until the process receives a termination signal
+func runServer(hasArgs bool) {
+	cfg, log, shutdowns := initApp()
+
+	if hasArgs {
+		log.Warn("Command-line arguments are ignored; the configuration file is found in the current folder, '~/.le-cert-server' or '/etc/le-cert-server', or set with the LECERTSERVER_CONFIG environment variable")
+	}
+
+	// List of services to run
+	services := make([]servicerunner.Service, 0, 3)
 
 	log.Info("Starting le-cert-server", slog.String("build", buildinfo.BuildDescription))
 

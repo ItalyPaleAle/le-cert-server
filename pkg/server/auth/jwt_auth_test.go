@@ -3,6 +3,7 @@ package auth
 import (
 	"bytes"
 	"context"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
@@ -811,6 +812,182 @@ func TestDomainsClaim(t *testing.T) {
 					require.Equal(t, tt.expectedDomains, capturedDomains, "Expected domains to match")
 				}
 			}
+		})
+	}
+}
+
+// signTestToken signs a token for the issuer and audience with the given algorithm, key and key ID
+func signTestToken(t *testing.T, alg jwa.SignatureAlgorithm, key any, kid string, issuer string, audience string, subject string) string {
+	t.Helper()
+
+	token, err := jwt.NewBuilder().
+		Issuer(issuer).
+		Audience([]string{audience}).
+		Subject(subject).
+		IssuedAt(time.Now()).
+		Expiration(time.Now().Add(time.Hour)).
+		Build()
+	require.NoError(t, err)
+
+	hdrs := jws.NewHeaders()
+	err = hdrs.Set(jws.KeyIDKey, kid)
+	require.NoError(t, err)
+
+	signed, err := jwt.Sign(token, jwt.WithKey(alg, key, jws.WithProtectedHeaders(hdrs)))
+	require.NoError(t, err)
+
+	return string(signed)
+}
+
+// TestNewJWTAuthenticator_FetchesMLDSAKeys verifies that an issuer publishing only an ML-DSA key works through OIDC discovery and the JWKS cache
+func TestNewJWTAuthenticator_FetchesMLDSAKeys(t *testing.T) {
+	const (
+		audience = "test-audience"
+		kid      = "mldsa-key"
+	)
+
+	mldsaKey, err := mldsa.GenerateKey(mldsa.MLDSA87())
+	require.NoError(t, err)
+	pubJWK, err := jwk.Import[jwk.Key](mldsaKey.PublicKey())
+	require.NoError(t, err)
+	err = pubJWK.Set(jwk.KeyIDKey, kid)
+	require.NoError(t, err)
+	set := jwk.NewSet()
+	err = set.AddKey(pubJWK)
+	require.NoError(t, err)
+	jwksJSON, err := json.Marshal(set)
+	require.NoError(t, err)
+
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(OIDCDiscovery{Issuer: srv.URL, JWKSURI: srv.URL + "/jwks"})
+	})
+	mux.HandleFunc("GET /jwks", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(jwksJSON)
+	})
+
+	a, err := NewJWTAuthenticator(t.Context(), srv.URL, audience, nil, "")
+	require.NoError(t, err)
+
+	var gotUser string
+	handler := a.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUser, _ = GetUser(r.Context())
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/test", nil)
+	req.Header.Set("Authorization", "Bearer "+signTestToken(t, jwa.MLDSA87(), mldsaKey, kid, srv.URL, audience, "mldsa-user"))
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, "mldsa-user", gotUser)
+}
+
+// TestMiddleware_MLDSATokens verifies that tokens signed with ML-DSA by an OIDC issuer are accepted, alongside RSA tokens from the same JWKS
+// The JWKS is serialized to JSON and parsed back, as it is when fetched from the issuer
+func TestMiddleware_MLDSATokens(t *testing.T) {
+	const (
+		issuerURL = "https://auth.example.com"
+		audience  = "test-audience"
+		mldsaKid  = "mldsa-key"
+		rsaKid    = "rsa-key"
+	)
+
+	// An issuer that publishes an ML-DSA-65 key next to a classical RSA key
+	mldsaKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	rsaKey, rsaPub := generateTestKeyPair(t)
+
+	mldsaJWK, err := jwk.Import[jwk.Key](mldsaKey.PublicKey())
+	require.NoError(t, err)
+	err = mldsaJWK.Set(jwk.KeyIDKey, mldsaKid)
+	require.NoError(t, err)
+
+	set := createTestJWKS(t, rsaKid, rsaPub)
+	err = set.AddKey(mldsaJWK)
+	require.NoError(t, err)
+
+	jwksJSON, err := json.Marshal(set)
+	require.NoError(t, err)
+	keySet, err := jwk.Parse(jwksJSON)
+	require.NoError(t, err)
+
+	// The published ML-DSA key is an AKP key that names its algorithm, which is how the algorithm is inferred during verification
+	parsedKey, ok := keySet.LookupKeyID(mldsaKid)
+	require.True(t, ok)
+	assert.Equal(t, jwa.AKP(), parsedKey.KeyType())
+	alg, ok := parsedKey.Algorithm()
+	require.True(t, ok)
+	assert.Equal(t, jwa.MLDSA65().String(), alg.String())
+
+	a := &JWTAuthenticator{
+		issuerURL: issuerURL,
+		audience:  audience,
+		keySet:    keySet,
+	}
+
+	// A different ML-DSA-65 key that the issuer does not publish
+	otherKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	// An ML-DSA-44 key, to check that a token can't claim a different parameter set than the published key
+	otherParamsKey, err := mldsa.GenerateKey(mldsa.MLDSA44())
+	require.NoError(t, err)
+
+	tests := []struct {
+		name           string
+		token          string
+		expectedStatus int
+		expectedUser   string
+	}{
+		{
+			name:           "ML-DSA-65 token",
+			token:          signTestToken(t, jwa.MLDSA65(), mldsaKey, mldsaKid, issuerURL, audience, "mldsa-user"),
+			expectedStatus: http.StatusOK,
+			expectedUser:   "mldsa-user",
+		},
+		{
+			name:           "RSA token from the same JWKS",
+			token:          signTestToken(t, jwa.RS256(), rsaKey, rsaKid, issuerURL, audience, "rsa-user"),
+			expectedStatus: http.StatusOK,
+			expectedUser:   "rsa-user",
+		},
+		{
+			name:           "ML-DSA token signed by an unpublished key",
+			token:          signTestToken(t, jwa.MLDSA65(), otherKey, mldsaKid, issuerURL, audience, "attacker"),
+			expectedStatus: http.StatusUnauthorized,
+		},
+		{
+			name:           "ML-DSA-44 token claiming the ML-DSA-65 key ID",
+			token:          signTestToken(t, jwa.MLDSA44(), otherParamsKey, mldsaKid, issuerURL, audience, "attacker"),
+			expectedStatus: http.StatusUnauthorized,
+		},
+		{
+			name:           "ML-DSA token for another audience",
+			token:          signTestToken(t, jwa.MLDSA65(), mldsaKey, mldsaKid, issuerURL, "other-audience", "mldsa-user"),
+			expectedStatus: http.StatusUnauthorized,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotUser string
+			handler := a.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotUser, _ = GetUser(r.Context())
+				w.WriteHeader(http.StatusOK)
+			}))
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/test", nil)
+			req.Header.Set("Authorization", "Bearer "+tt.token)
+			rr := httptest.NewRecorder()
+			handler.ServeHTTP(rr, req)
+
+			assert.Equal(t, tt.expectedStatus, rr.Code)
+			assert.Equal(t, tt.expectedUser, gotUser)
 		})
 	}
 }

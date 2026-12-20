@@ -49,6 +49,43 @@ func (s *Storage) SaveLECredentials(ctx context.Context, creds *LECredentials) e
 	return nil
 }
 
+// CreateLECredentials saves Let's Encrypt credentials only if none are stored for the email
+// It returns false if credentials for the email already exist, in which case they are left unchanged
+// This lets concurrent requests and processes that each generate an account key agree on one: the first one saved wins, and the others load it
+func (s *Storage) CreateLECredentials(ctx context.Context, creds *LECredentials) (created bool, err error) {
+	const query = `
+	INSERT INTO le_credentials (data)
+	VALUES (json(?))
+	ON CONFLICT(email) DO NOTHING
+	`
+
+	// Set timestamps
+	now := time.Now()
+	creds.CreatedAt = now
+	creds.UpdatedAt = now
+
+	// Marshal credentials to JSON
+	jsonData, err := json.Marshal(creds)
+	if err != nil {
+		return false, fmt.Errorf("failed to marshal LE credentials: %w", err)
+	}
+
+	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	result, err := s.db.ExecContext(queryCtx, query, jsonData)
+	if err != nil {
+		return false, fmt.Errorf("failed to create LE credentials: %w", err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("failed to get the number of affected rows: %w", err)
+	}
+
+	return affected > 0, nil
+}
+
 // GetLECredentials retrieves Let's Encrypt credentials by email
 func (s *Storage) GetLECredentials(ctx context.Context, email string) (*LECredentials, error) {
 	const query = `

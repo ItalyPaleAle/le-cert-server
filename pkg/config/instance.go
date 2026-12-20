@@ -42,6 +42,7 @@ func GetDefaultConfig() *Config {
 		LetsEncrypt: ConfigLetsEncrypt{
 			RenewalDays: 30,
 			Staging:     false,
+			KeyType:     "ec384",
 		},
 		Database: ConfigDatabase{
 			Path: "le-cert-server.db",

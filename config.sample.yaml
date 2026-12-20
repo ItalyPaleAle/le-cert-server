@@ -116,6 +116,14 @@ letsEncrypt:
   ## Default: 30
   #renewalDays: 30
 
+  ## letsEncrypt.keyType (string)
+  ## Description:
+  ##   Key type for newly generated certificate private keys
+  ##   Supported values: "ec384" (ECDSA P-384), "rsa3072" (RSA 3072-bit) and "rsa2048" (RSA 2048-bit)
+  ##   A stored certificate whose key has a different type gets a new key at its next renewal or right away with the `rekey` command
+  ## Default: "ec384"
+  #keyType: "ec384"
+
 database:
   ## database.path (string)
   ## Description:

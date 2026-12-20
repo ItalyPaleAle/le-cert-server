@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,6 +37,14 @@ func (f *fakeManager) RenewCertificate(_ context.Context, _ string) (*storage.Ce
 
 func (f *fakeManager) RenewExpiringCertificates(_ context.Context) error {
 	return nil
+}
+
+func (f *fakeManager) RekeyCertificate(_ context.Context, _ string) (*storage.Certificate, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (f *fakeManager) RolloverAccountKey(_ context.Context, _ certmanager.RolloverAccountKeyOptions) (*certmanager.AccountKeyRolloverResult, error) {
+	return nil, errors.New("not implemented")
 }
 
 func sampleCert() *storage.Certificate {
@@ -108,6 +118,15 @@ func TestHandleRenewCertificate_TooSoon(t *testing.T) {
 	w := doRequest(t, s.handleRenewCertificate, `{"domain": "example.com"}`)
 
 	assert.Equal(t, http.StatusTooManyRequests, w.Code)
+}
+
+func TestHandleRenewCertificate_NotFound(t *testing.T) {
+	s := &Server{manager: &fakeManager{renewErr: fmt.Errorf("%w for domain 'example.com'", certmanager.ErrCertificateNotFound)}}
+
+	w := doRequest(t, s.handleRenewCertificate, `{"domain": "example.com"}`)
+
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	assert.Contains(t, w.Body.String(), "certificate_not_found")
 }
 
 func TestHandleRenewCertificate_Success(t *testing.T) {
